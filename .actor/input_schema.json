@@ -1,0 +1,65 @@
+{
+  "title": "ApiShield OpenAPI Breaking-Change Auditor Input",
+  "type": "object",
+  "schemaVersion": 1,
+  "properties": {
+    "baseSpecUrl": {
+      "title": "Baseline OpenAPI / JSON URL",
+      "type": "string",
+      "description": "HTTPS URL of the baseline (current production) OpenAPI 3.0/3.1, Swagger 2.0, or JSON payload spec.",
+      "editor": "textfield"
+    },
+    "headSpecUrl": {
+      "title": "Candidate OpenAPI / JSON URL",
+      "type": "string",
+      "description": "HTTPS URL of the candidate (proposed PR/release) OpenAPI 3.0/3.1, Swagger 2.0, or JSON payload spec.",
+      "editor": "textfield"
+    },
+    "baseSpec": {
+      "title": "Inline Baseline Spec (JSON or YAML)",
+      "type": "string",
+      "description": "Optional inline baseline OpenAPI or JSON contract text.",
+      "editor": "textarea"
+    },
+    "headSpec": {
+      "title": "Inline Candidate Spec (JSON or YAML)",
+      "type": "string",
+      "description": "Optional inline candidate OpenAPI or JSON contract text.",
+      "editor": "textarea"
+    },
+    "contractPairs": {
+      "title": "Batch Contract Pairs (JSON Array)",
+      "type": "array",
+      "description": "Optional batch list of { name, baseUrl, headUrl } objects to audit multiple API specs in one run.",
+      "editor": "json",
+      "default": []
+    },
+    "mode": {
+      "title": "Parser Mode",
+      "type": "string",
+      "description": "Auto-detect OpenAPI/Swagger vs raw JSON response payload.",
+      "enum": ["auto", "openapi", "payload"],
+      "default": "auto"
+    },
+    "sunsetDate": {
+      "title": "RFC 8594 Sunset Date (YYYY-MM-DD)",
+      "type": "string",
+      "description": "Target sunset date embedded into generated deprecation headers and migration notes.",
+      "editor": "textfield",
+      "default": "2027-03-01"
+    },
+    "generateMigrationGuide": {
+      "title": "Generate Markdown Changelog & BFF Adapter Guide",
+      "type": "boolean",
+      "description": "Save a Markdown release changelog and BFF migration guide to Key-Value Store (charges migration-guide-generated PPE event).",
+      "default": true
+    },
+    "githubToken": {
+      "title": "GitHub / Bearer Token (Optional)",
+      "type": "string",
+      "description": "Optional token for fetching private raw spec URLs.",
+      "editor": "textfield",
+      "isSecret": true
+    }
+  }
+}

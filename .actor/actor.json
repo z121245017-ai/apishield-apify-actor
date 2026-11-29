@@ -1,0 +1,48 @@
+{
+  "actorSpecification": 1,
+  "name": "apishield-openapi-auditor",
+  "title": "ApiShield — OpenAPI & JSON Breaking-Change Contract Auditor",
+  "description": "Diff OpenAPI 3.0/3.1, Swagger 2.0, or raw JSON payloads for contravariant request and covariant response breaking changes, with SemVer and RFC 8594 Sunset guides.",
+  "version": "1.0",
+  "buildTag": "latest",
+  "meta": {
+    "templateId": "js-empty"
+  },
+  "minMemoryMbytes": 256,
+  "maxMemoryMbytes": 1024,
+  "input": "./input_schema.json",
+  "dockerfile": "../Dockerfile",
+  "storages": {
+    "dataset": {
+      "actorSpecification": 1,
+      "views": {
+        "overview": {
+          "title": "OpenAPI Breaking-Change Overview",
+          "transformation": {
+            "fields": [
+              "pairName",
+              "verdict",
+              "semverRecommendation",
+              "compatibilityScore",
+              "breakingCount",
+              "criticalCount",
+              "changelogKey"
+            ]
+          },
+          "display": {
+            "component": "table",
+            "properties": {
+              "pairName": { "label": "Contract Pair", "format": "text" },
+              "verdict": { "label": "Verdict", "format": "text" },
+              "semverRecommendation": { "label": "SemVer", "format": "text" },
+              "compatibilityScore": { "label": "Score", "format": "number" },
+              "breakingCount": { "label": "Breaking", "format": "number" },
+              "criticalCount": { "label": "Critical", "format": "number" },
+              "changelogKey": { "label": "Changelog KV Key", "format": "text" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

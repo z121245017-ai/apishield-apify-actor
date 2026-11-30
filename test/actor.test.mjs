@@ -35,12 +35,18 @@ function createMockRuntime(chargeLimit = Infinity) {
   };
 }
 
-test('Apify metadata and input schema are valid and <=63 char title', () => {
+test('Apify metadata, input schema, and output schema are valid and <=63 char title', () => {
   const actorJson = JSON.parse(fs.readFileSync(path.join(ROOT, '.actor/actor.json'), 'utf8'));
   const schema = JSON.parse(fs.readFileSync(path.join(ROOT, '.actor/input_schema.json'), 'utf8'));
+  const outputSchema = JSON.parse(fs.readFileSync(path.join(ROOT, '.actor/output_schema.json'), 'utf8'));
   assert.equal(actorJson.actorSpecification, 1);
   assert.ok(actorJson.title.length <= 63);
+  assert.equal(actorJson.output, './output_schema.json');
   assert.equal(schema.schemaVersion, 1);
+  assert.equal(outputSchema.actorOutputSchemaVersion, 1);
+  assert.equal(outputSchema.type, 'object');
+  assert.ok(outputSchema.properties.fullDataset?.template);
+  assert.ok(outputSchema.properties.auditSummary?.template);
   assert.ok(schema.properties.baseSpecUrl);
   assert.ok(schema.properties.headSpecUrl);
   assert.ok(schema.properties.contractPairs);

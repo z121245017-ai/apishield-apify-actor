@@ -1,0 +1,23 @@
+{
+  "actorOutputSchemaVersion": 1,
+  "title": "ApiShield OpenAPI Breaking-Change Audit Output",
+  "description": "Structured dataset rows, overview table, and key-value summary for ApiShield OpenAPI/Swagger/JSON breaking-change contract audits and RFC 8594 migration guides.",
+  "type": "object",
+  "properties": {
+    "overviewTable": {
+      "type": "string",
+      "title": "Contract Audit Overview Table",
+      "template": "{{links.apiDefaultDatasetUrl}}/items?view=overview&format=json"
+    },
+    "fullDataset": {
+      "type": "string",
+      "title": "Full OpenAPI Diff Dataset (JSON)",
+      "template": "{{links.apiDefaultDatasetUrl}}/items?format=json"
+    },
+    "auditSummary": {
+      "type": "string",
+      "title": "Run Summary (AUDIT_SUMMARY)",
+      "template": "{{links.apiDefaultKeyValueStoreUrl}}/records/AUDIT_SUMMARY"
+    }
+  }
+}

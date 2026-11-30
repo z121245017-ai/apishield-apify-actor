@@ -119,11 +119,18 @@ export async function runApiShieldActor(input = {}, runtime = {}, options = {}) 
   const generateMigrationGuide = input.generateMigrationGuide !== false;
 
   const log = runtime.log || { info: () => {}, warning: () => {}, error: () => {} };
-  const charge = async (eventName, count = 1) => {
-    if (typeof runtime.charge === 'function') {
-      return await runtime.charge({ eventName, count });
+  const unavailableEvents = new Set();
+  const canCharge = async (eventName) => !unavailableEvents.has(eventName) &&
+    (await runtime.canCharge?.(eventName)) !== false;
+  const charge = async (eventName) => {
+    if (typeof runtime.charge !== 'function') return true;
+    const result = await runtime.charge({ eventName, count: 1 });
+    for (const [event, count] of Object.entries(result?.chargeableWithinLimit ?? {})) {
+      if (count < 1) unavailableEvents.add(event);
     }
-    return { chargedCount: count, chargeLimitReached: false };
+    const charged = result?.chargedCount === 1;
+    if (!charged || result.eventChargeLimitReached) unavailableEvents.add(eventName);
+    return charged;
   };
   const pushData = async (item) => {
     if (typeof runtime.pushData === 'function') await runtime.pushData(item);
@@ -188,7 +195,10 @@ export async function runApiShieldActor(input = {}, runtime = {}, options = {}) 
   let stopDueToBudget = false;
 
   for (let i = 0; i < pairs.length; i += 1) {
-    if (stopDueToBudget) break;
+    if (!await canCharge(PPE_EVENTS.CONTRACT_DIFF_AUDITED)) {
+      stopDueToBudget = true;
+      break;
+    }
     const pair = pairs[i];
 
     let baseText = pair.baseText;
@@ -216,22 +226,27 @@ export async function runApiShieldActor(input = {}, runtime = {}, options = {}) 
     }
 
     const diff = diffApiContracts(baseText, headText, { mode });
-    const c1 = await charge(PPE_EVENTS.CONTRACT_DIFF_AUDITED, 1);
-    if (c1 && c1.chargeLimitReached) stopDueToBudget = true;
+    if (!await charge(PPE_EVENTS.CONTRACT_DIFF_AUDITED)) {
+      stopDueToBudget = true;
+      break;
+    }
 
     let changelogKey = null;
-    if (generateMigrationGuide && !stopDueToBudget) {
-      const md = [
-        String(diff.changelogMarkdown?.en || '').replace(/2027-03-01/g, sunsetDate),
-        '',
-        '---',
-        '',
-        String(diff.migrationGuide?.en || '').replace(/2027-03-01/g, sunsetDate),
-      ].join('\n');
-      changelogKey = `${sanitizeKvKey(`${i + 1}-${pair.name}`)}.migration.md`;
-      await setValue(changelogKey, md, { contentType: 'text/markdown; charset=utf-8' });
-      const c2 = await charge(PPE_EVENTS.MIGRATION_GUIDE_GENERATED, 1);
-      if (c2 && c2.chargeLimitReached) stopDueToBudget = true;
+    if (generateMigrationGuide) {
+      if (await canCharge(PPE_EVENTS.MIGRATION_GUIDE_GENERATED) &&
+          await charge(PPE_EVENTS.MIGRATION_GUIDE_GENERATED)) {
+        const md = [
+          String(diff.changelogMarkdown?.en || '').replace(/2027-03-01/g, sunsetDate),
+          '',
+          '---',
+          '',
+          String(diff.migrationGuide?.en || '').replace(/2027-03-01/g, sunsetDate),
+        ].join('\n');
+        changelogKey = `${sanitizeKvKey(`${i + 1}-${pair.name}`)}.migration.md`;
+        await setValue(changelogKey, md, { contentType: 'text/markdown; charset=utf-8' });
+      } else {
+        stopDueToBudget = true;
+      }
     }
 
     const row = {
@@ -242,6 +257,8 @@ export async function runApiShieldActor(input = {}, runtime = {}, options = {}) 
       verdict: diff.verdict,
       semverRecommendation: diff.semverRecommendation,
       compatibilityScore: diff.compatibilityScore,
+      requiresManualReview: diff.requiresManualReview ?? false,
+      reviewIssues: diff.reviewIssues ?? [],
       breakingCount: diff.counts.breaking,
       criticalCount: diff.counts.critical,
       highCount: diff.counts.high,
@@ -268,6 +285,7 @@ export async function runApiShieldActor(input = {}, runtime = {}, options = {}) 
     engineVersion: ENGINE_VERSION,
     auditedPairs: results.length,
     breakingPairs: results.filter((r) => r.breakingCount > 0).length,
+    manualReviewPairs: results.filter((r) => r.requiresManualReview).length,
     stoppedDueToChargeLimit: stopDueToBudget,
   };
   await setValue('AUDIT_SUMMARY', summary);

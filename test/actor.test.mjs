@@ -9,27 +9,39 @@ import { PPE_EVENTS, runApiShieldActor } from '../src/runner.mjs';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 
-function createMockRuntime(chargeLimit = Infinity) {
+function createMockRuntime(budget = Infinity, prices = {}) {
   const charges = [];
   const dataset = [];
   const kvStore = new Map();
-  let total = 0;
+  const operations = [];
+  const remaining = (event) => Math.floor(budget / (prices[event] ?? 1));
+
   return {
     charges,
     dataset,
     kvStore,
+    operations,
     runtime: {
       log: { info: () => {}, warning: () => {}, error: () => {} },
-      async charge({ eventName, count = 1 }) {
-        charges.push({ eventName, count });
-        total += count;
-        return { chargedCount: count, chargeLimitReached: total >= chargeLimit };
+      canCharge: (event) => remaining(event) > 0,
+      async charge({ eventName, count }) {
+        const chargedCount = Math.min(count, remaining(eventName));
+        charges.push({ eventName, count, chargedCount });
+        operations.push([eventName, chargedCount]);
+        budget -= chargedCount * (prices[eventName] ?? 1);
+        return {
+          chargedCount,
+          eventChargeLimitReached: remaining(eventName) === 0,
+          chargeableWithinLimit: Object.fromEntries(Object.values(PPE_EVENTS).map((event) => [event, remaining(event)])),
+        };
       },
       async pushData(item) {
+        operations.push(['dataset']);
         dataset.push(item);
       },
-      async setValue(key, val) {
-        kvStore.set(key, val);
+      async setValue(key, value) {
+        operations.push(['kv', key]);
+        kvStore.set(key, value);
       },
     },
   };
@@ -113,9 +125,11 @@ test('Remote URL contract diff works against local mock HTTP server', async () =
     },
   });
 
+  const requests = [];
   const server = http.createServer((req, res) => {
+    requests.push(req.url);
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(req.url === '/base.json' ? baseSpec : headSpec);
+    res.end(/base/.test(req.url) ? baseSpec : headSpec);
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const port = server.address().port;
@@ -133,7 +147,50 @@ test('Remote URL contract diff works against local mock HTTP server', async () =
     assert.equal(summary.auditedPairs, 1);
     assert.equal(summary.breakingPairs, 0);
     assert.equal(results[0].breakingCount, 0);
+
+    requests.length = 0;
+    const capped = createMockRuntime(2);
+    const origin = `http://127.0.0.1:${port}`;
+    const limited = await runApiShieldActor({
+      contractPairs: [
+        { baseUrl: `${origin}/base.json`, headUrl: `${origin}/head.json` },
+        { baseUrl: `${origin}/base2.json`, headUrl: `${origin}/head2.json` },
+      ],
+    }, capped.runtime);
+    assert.deepEqual(requests, ['/base.json', '/head.json']);
+    assert.equal(limited.summary.auditedPairs, 1);
+    assert.equal(limited.summary.stoppedDueToChargeLimit, true);
+    assert.deepEqual(capped.operations, [
+      [PPE_EVENTS.CONTRACT_DIFF_AUDITED, 1],
+      [PPE_EVENTS.MIGRATION_GUIDE_GENERATED, 1],
+      ['kv', limited.results[0].changelogKey],
+      ['dataset'],
+      ['kv', 'AUDIT_SUMMARY'],
+    ]);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test('A charge declined after preflight writes no audit or migration guide', async () => {
+  const mock = createMockRuntime();
+  mock.runtime.charge = async () => ({ chargedCount: 0, eventChargeLimitReached: true });
+  const { summary } = await runApiShieldActor({}, mock.runtime);
+  assert.equal(summary.auditedPairs, 0);
+  assert.equal(summary.stoppedDueToChargeLimit, true);
+  assert.deepEqual(mock.operations, [['kv', 'AUDIT_SUMMARY']]);
+});
+
+test('An audit limit still permits a more affordable guide for the last audit', async () => {
+  const mock = createMockRuntime(3, { [PPE_EVENTS.CONTRACT_DIFF_AUDITED]: 2 });
+  const { results } = await runApiShieldActor({}, mock.runtime);
+  assert.equal(results.length, 1);
+  assert.ok(mock.kvStore.has(results[0].changelogKey));
+  assert.deepEqual(mock.operations, [
+    [PPE_EVENTS.CONTRACT_DIFF_AUDITED, 1],
+    [PPE_EVENTS.MIGRATION_GUIDE_GENERATED, 1],
+    ['kv', results[0].changelogKey],
+    ['dataset'],
+    ['kv', 'AUDIT_SUMMARY'],
+  ]);
 });

@@ -9,7 +9,7 @@
   },
   "scripts": {
     "start": "node src/main.mjs",
-    "test": "node --test test/actor.test.mjs"
+    "test": "node --test test/actor.test.mjs test/contract-review.test.mjs"
   },
   "dependencies": {
     "apify": "^3.2.6"
